@@ -261,7 +261,7 @@
       c.translate(4.5, 4.5);
       c.lineCap = c.lineJoin = "round";
       c.strokeStyle = c.fillStyle = ink;
-      c.lineWidth = mode === 1 ? 0.75 : 0.6;
+      c.lineWidth = mode === 1 ? 0.68 : 0.49;
       const rand = Math.random,
         used = new Set(),
         id = (x, y) => y * n + x;
@@ -336,43 +336,74 @@
         "M0 4 V2 L2 0 L4 2 V4 Z M2 4V3",
         "M0 4 V2 Q0 0 2 0 Q4 0 4 2 V4 L3 3 L2 4 L1 3Z M1 2h.01 M3 2h.01",
       ]);
-      // Fit sketches to the actual bits. Restore a clear sampling area at every center.
+      // Fit larger illustrations first. Score unwanted strokes more heavily
+      // than missing dots so the main outlines stay continuous.
       if (!mode) {
+        const heroes = shuffle([
+          // Ribbon and gift box
+          "M.3 2H3.7L3.6 3.9Q2 3.8 .4 3.9Z M0 2V1.35L4 1.32V2H0 M2 3.9V1.35 C-1 .9 1 -1 2 1.35 C3 -1 5 1 2 1.35",
+          // Sleeping cat
+          "M.3 1.6L.25 .1L1.5 1Q2 .8 2.6 1L3.8 .1L3.7 1.7C5 4.5 -1 4.5 .3 1.6Z M.7 2Q1.1 2.55 1.5 2 M2.5 2Q2.9 2.55 3.3 2 M1.5 2.85Q1.75 3.2 2 2.75Q2.25 3.2 2.5 2.85",
+          // Smiling flower
+          "M1.25 1C1 -0.5 3 -.45 2.8 1 C4.4 .35 4.65 2.35 3.25 2.45 C4.65 4 2.45 4.65 2 3.2 C1.1 4.8 -.55 3.6 .75 2.45 C-.7 2.2 -.1 .25 1.25 1Z M1.45 1.6v.15 M2.55 1.6v.15 M1.5 2.2Q2 2.85 2.5 2.2",
+          // Birthday cake
+          "M0 4V1.6Q2 1.75 4 1.6V4Z M0 2.4Q.5 3.3 1 2.4T2 2.4T3 2.4T4 2.4 M.8 1.55V.8 M2 1.55V.7 M3.2 1.55V.8 M.8 .1v.1 M2 0v.1 M3.2 .1v.1",
+          // Ringed planet
+          "M.65 2.4 C.15 -.1 3 -.5 3.3 1.2 M3.4 1.95 C3.6 3.8 1.5 4.1 .8 3 M.55 1.95 C-2 4.35 5.8 1.5 3.6 .95 M1.25 1.5l.35 -.25",
+        ]);
         const tile = document.createElement("canvas");
-        tile.width = tile.height = 100;
+        const unit = 16;
+        tile.width = tile.height = unit * 10;
         const a = tile.getContext("2d", { willReadFrequently: true });
-        a.scale(20, 20);
-        a.translate(0.5, 0.5);
-        a.lineWidth = 0.55;
         a.lineCap = a.lineJoin = "round";
-        for (let k = 0; k < Math.min(24, Math.floor((n * n) / 120)); k++) {
-          const path = new Path2D(icons[k % icons.length]);
-          const scale = 0.9 + rand() * 0.15;
-          a.clearRect(-0.5, -0.5, 5, 5);
-          a.save();
-          a.translate(2, 2);
-          a.scale(scale, scale);
-          a.translate(-2, -2);
+        const limit = Math.min(38, Math.floor((n * n) / 68));
+        for (let k = 0; k < limit; k++) {
+          const d = k < 2 ? (n < 33 ? 7 : 8) : k < 5 ? 6 : k % 3 === 0 ? 5 : 4;
+          const path = new Path2D(
+            k < heroes.length
+              ? heroes[k]
+              : icons[(k - heroes.length) % icons.length],
+          );
+          const scale = (d - 0.95) / 4;
+          a.setTransform(
+            unit * scale,
+            0,
+            0,
+            unit * scale,
+            unit * 0.475,
+            unit * 0.475,
+          );
+          a.clearRect(-1, -1, 8, 8);
+          a.lineWidth = c.lineWidth / scale;
           a.stroke(path);
-          a.restore();
-          const data = a.getImageData(0, 0, 100, 100).data;
-          let best = 8,
+          const data = a.getImageData(0, 0, d * unit, d * unit).data;
+          const density = [];
+          for (let j = 0; j < d; j++)
+            for (let i = 0; i < d; i++) {
+              let sum = 0;
+              for (let u = -3; u <= 3; u++)
+                for (let v = -3; v <= 3; v++)
+                  sum +=
+                    data[
+                      4 * ((j * unit + 8 + v) * d * unit + i * unit + 8 + u) + 3
+                    ];
+              density.push(sum / (49 * 255));
+            }
+          let best = d * d * 0.54,
             pos;
-          for (let y = 0; y <= n - 5; y++)
-            for (let x = 0; x <= n - 5; x++) {
-              let score = rand() * 2.5;
-              for (let i = 0; i < 25 && score < best; i++) {
-                const dx = i % 5,
-                  dy = Math.floor(i / 5);
-                if (!free(x + dx, y + dy)) {
-                  score = 99;
+          const stride = Math.ceil(n / 55);
+          for (let y = Math.floor(rand() * stride); y <= n - d; y += stride)
+            for (let x = Math.floor(rand() * stride); x <= n - d; x += stride) {
+              let score = rand() * 0.8;
+              for (let i = 0; i < d * d && score < best; i++) {
+                const X = x + (i % d),
+                  Y = y + Math.floor(i / d);
+                if (!free(X, Y)) {
+                  score = Infinity;
                   break;
                 }
-                if (
-                  bits[y + dy][x + dx] !==
-                  data[((dy * 20 + 10) * 100 + dx * 20 + 10) * 4 + 3] > 127
-                )
-                  score++;
+                const fill = density[i];
+                score += bits[Y][X] ? Math.max(0, 0.8 - fill) : fill * 1.8;
               }
               if (score < best) {
                 best = score;
@@ -381,27 +412,60 @@
             }
           if (!pos) continue;
           const [x, y] = pos;
-          reserve(x, y, 5);
+          reserve(x, y, d);
           c.save();
-          c.translate(x, y);
-          c.save();
-          c.translate(2, 2);
+          c.translate(x - 0.025, y - 0.025);
           c.scale(scale, scale);
-          c.translate(-2, -2);
+          c.lineWidth /= scale;
           c.stroke(path);
           c.restore();
-          for (let j = 0; j < 5; j++)
-            for (let i = 0; i < 5; i++)
-              box(
-                i + 0.17,
-                j + 0.17,
-                0.66,
-                0.31,
-                bits[y + j][x + i] ? ink : "white",
-              );
-          c.restore();
+          for (let j = 0; j < d; j++)
+            for (let i = 0; i < d; i++) {
+              const fill = density[j * d + i],
+                X = x + i,
+                Y = y + j;
+              if (bits[Y][X]) {
+                if (
+                  fill < 0.08 &&
+                  i + 1 < d &&
+                  bits[Y][X + 1] &&
+                  density[j * d + i + 1] < 0.08 &&
+                  rand() < 0.7
+                ) {
+                  c.beginPath();
+                  c.moveTo(X, Y);
+                  c.quadraticCurveTo(
+                    X + 0.5,
+                    Y + rand() * 0.44 - 0.22,
+                    X + 1,
+                    Y,
+                  );
+                  c.stroke();
+                  i++;
+                } else if (fill < 0.04 && rand() < 0.42) {
+                  c.save();
+                  c.translate(X, Y);
+                  c.scale(0.8, 0.8);
+                  c.fill(
+                    new Path2D(
+                      "M0 .48 C-1 -.2 -.28 -.68 0 -.28 C.3 -.68 1 -.2 0 .48",
+                    ),
+                  );
+                  c.restore();
+                } else if (fill < 0.66)
+                  dot(X, Y, fill < 0.03 ? 0.3 : 0.25, ink);
+              } else if (fill > 0.24) dot(X, Y, 0.235, "white");
+            }
         }
       }
+      function dot(x, y, r, color) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = ink;
+      }
+      // Follow curves through nearby dark centers instead of right-angle runs.
       for (let y = 0; y < n; y++)
         for (let x = 0; x < n; x++) {
           if (!dark(x, y)) continue;
@@ -411,42 +475,72 @@
           }
           let X = x,
             Y = y,
-            length = 0;
-          c.beginPath();
-          c.moveTo(x, y);
-          while (length < 6) {
+            dx = 0,
+            dy = 0;
+          const points = [];
+          while (points.length < 9) {
             reserve(X, Y, 1);
-            const choices = [
+            points.push([X, Y]);
+            let best = -Infinity,
+              step;
+            for (const [u, v] of [
               [1, 0],
               [0, 1],
               [-1, 0],
               [0, -1],
-            ].filter(([dx, dy]) => dark(X + dx, Y + dy));
-            if (!choices.length) break;
-            const [dx, dy] = choices[Math.floor(rand() * choices.length)];
-            c.quadraticCurveTo(
-              X + dx * 0.5 + dy * (rand() - 0.5) * 0.47,
-              Y + dy * 0.5 + dx * (rand() - 0.5) * 0.47,
-              (X += dx),
-              (Y += dy),
-            );
-            length++;
+              [1, 1],
+              [-1, 1],
+              [1, -1],
+              [-1, -1],
+            ]) {
+              if (!dark(X + u, Y + v)) continue;
+              if (u && v && (dark(X + u, Y) || dark(X, Y + v))) continue;
+              const score =
+                rand() + 0.45 * (dx * u + dy * v) - (u && v ? 0.35 : 0);
+              if (score > best) {
+                best = score;
+                step = [u, v];
+              }
+            }
+            if (!step || best < -0.25) break;
+            [dx, dy] = step;
+            X += dx;
+            Y += dy;
           }
-          if (length) c.stroke();
-          else {
+          if (points.length === 1) {
             c.save();
             c.translate(x, y);
-            if (mode || rand() < 0.32) box(0.1, 0.1, 0.8, 0.4, ink);
+            c.rotate(rand() * 0.55 - 0.275);
+            if (rand() < 0.22) dot(0, 0, 0.36, ink);
             else
               c.fill(
                 new Path2D(
-                  rand() < 0.52
+                  rand() < 0.5
                     ? "M0 .48 C-1 -.2 -.28 -.68 0 -.28 C.3 -.68 1 -.2 0 .48"
                     : "M0 -.56 L.16 -.2 L.55 -.16 L.24 .1 L.32 .5 L0 .3 L-.32 .5 L-.24 .1 L-.55 -.16 L-.16 -.2Z",
                 ),
               );
             c.restore();
+            continue;
           }
+          c.beginPath();
+          c.moveTo(x, y);
+          for (let i = 1; i < points.length; i++) {
+            const [a, b] = points[i - 1],
+              [u, v] = points[i];
+            const [l, h] = points[i - 2] || [a, b],
+              [r, t] = points[i + 1] || [u, v];
+            const wave = (rand() - 0.5) * 0.34;
+            c.bezierCurveTo(
+              a + (u - l) * 0.21 + (v - b) * wave,
+              b + (v - h) * 0.21 - (u - a) * wave,
+              u - (r - a) * 0.21 + (v - b) * wave,
+              v - (t - b) * 0.21 - (u - a) * wave,
+              u,
+              v,
+            );
+          }
+          c.stroke();
         }
       return n;
     }
