@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Doodle QR</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #20203d;
+      background:
+        radial-gradient(#dedaec 1px, transparent 1.3px) 0 0/21px 21px,
+        #f8f7ff;
+      font:
+        16px Arial,
+        sans-serif;
+      display: grid;
+      place-items: center;
+      min-height: 100svh;
+      padding: 30px 18px;
+    }
+    main {
+      width: min(100%, 910px);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 7%;
+    }
+    h1 {
+      font-size: clamp(42px, 6vw, 69px);
+      letter-spacing: -0.075em;
+      margin: 0;
+    }
+    em {
+      color: #6444e8;
+    }
+    p {
+      line-height: 1.55;
+      color: #5d5974;
+      margin: 14px 0 32px;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      font-size: 14px;
+    }
+    input,
+    button,
+    a {
+      font: inherit;
+      display: block;
+      width: 100%;
+      padding: 16px;
+      border: 2px solid #24213b;
+      border-radius: 15px;
+      background: white;
+      color: inherit;
+    }
+    input {
+      margin: 9px 0 14px;
+    }
+    button,
+    a {
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+      font-weight: bold;
+      box-shadow: 3px 4px #24213b;
+    }
+    button {
+      background: #6743e5;
+      color: white;
+    }
+    button:active,
+    a:active {
+      transform: translate(2px, 3px);
+      box-shadow: none;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    section {
+      border: 2px solid;
+      border-radius: 30px;
+      box-shadow: 6px 7px #24213b;
+      background: white;
+      position: relative;
+      padding: 14px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+    }
+    a {
+      background: #c9fa98;
+      margin: 0 auto 6px;
+      width: 94%;
+    }
+    [hidden] {
+      display: none;
+    }
+    small {
+      display: block;
+      margin-top: 18px;
+      color: #595473;
+      line-height: 1.5;
+    }
+    #msg {
+      font-size: 14px;
+      margin: 12px 0 3px;
+      text-align: center;
+    }
+    b {
+      font-size: 13px;
+      display: inline-block;
+      background: #ffdf79;
+      border: 2px solid;
+      border-radius: 20px;
+      padding: 7px 14px;
+      transform: rotate(-5deg);
+      margin-bottom: 18px;
+    }
+    @media (max-width: 740px) {
+      main {
+        max-width: 410px;
+        grid-template-columns: 100%;
+        gap: 26px;
+      }
+      p {
+        margin: 8px 0 18px;
+      }
+      small {
+        margin-top: 12px;
+      }
+    }
+  </style>
+  <main>
+    <form>
+      <b>✦ QR STUDIO</b>
+      <h1>Doodle <em>QR</em></h1>
+      <p>Biến đường link thành một bức vẽ có thể quét.</p>
+      <label for="link">Đường link</label>
+      <input
+        id="link"
+        required
+        inputmode="url"
+        placeholder="https://instagram.com/..."
+        autocapitalize="off"
+        spellcheck="false"
+      />
+      <button>Tạo QR ✦</button>
+      <small
+        >Bấm tạo lại để đổi nét vẽ. Link được xử lý ngay trên thiết bị.</small
+      >
+    </form>
+    <section>
+      <canvas width="400" height="400" aria-label="Mã QR"></canvas>
+      <a hidden download="doodle-qr.png">↓ Tải PNG</a>
+      <p id="msg" role="status">Đang tải công cụ…</p>
+    </section>
+  </main>
+  <script
+    src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"
+    integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA"
+    crossorigin="anonymous"
+  ></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"
+    integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"
+    crossorigin="anonymous"
+  ></script>
+  <script>
+    function render(canvas, url, ink, mode = 0) {
+      const qr = qrcode(0, "Q");
+      qr.addData(url);
+      qr.make();
+      const n = qr.getModuleCount(),
+        s = Math.max(10, Math.floor(1500 / (n + 8)));
+      canvas.width = canvas.height = (n + 8) * s;
+      const c = canvas.getContext("2d");
+      c.fillStyle = "white";
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.scale(s, s);
+      c.translate(4.5, 4.5);
+      c.lineCap = c.lineJoin = "round";
+      c.strokeStyle = c.fillStyle = ink;
+      c.lineWidth = mode === 1 ? 0.75 : 0.6;
+      const rand = Math.random,
+        used = new Set(),
+        id = (x, y) => y * n + x;
+      function box(x, y, size, r, color) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.roundRect(x - 0.5, y - 0.5, size, size, r);
+        c.fill();
+        c.fillStyle = ink;
+      }
+      const free = (x, y) =>
+        x >= 0 && y >= 0 && x < n && y < n && !used.has(id(x, y));
+      function reserve(x, y, d) {
+        for (let j = 0; j < d; j++)
+          for (let i = 0; i < d; i++) used.add(id(x + i, y + j));
+      }
+      for (const [x, y] of [
+        [0, 0],
+        [0, n - 7],
+        [n - 7, 0],
+      ]) {
+        reserve(x, y, 7);
+        for (let i = 0; i < 3; i++)
+          box(
+            x + i,
+            y + i,
+            7 - 2 * i,
+            mode === 2 ? 0 : 0.95 - i * 0.3,
+            i === 1 ? "white" : ink,
+          );
+      }
+      // Keep alignment patterns intact, including the extra ones on larger symbols.
+      const v = (n - 17) / 4,
+        count = Math.floor(v / 7) + 2;
+      const step =
+        v === 32
+          ? 26
+          : Math.floor((4 * v + 2 * count + 1) / (2 * count - 2)) * 2;
+      const centers = [6];
+      for (let k = 0; k < count - 1; k++) centers.push(n - 7 - k * step);
+      if (v > 1)
+        for (const x of centers)
+          for (const y of centers) {
+            if (!free(x, y)) continue;
+            reserve(x - 2, y - 2, 5);
+            for (let i = 0; i < 3; i++)
+              box(
+                x - 2 + i,
+                y - 2 + i,
+                5 - 2 * i,
+                mode === 2 ? 0 : 0.36,
+                i === 1 ? "white" : ink,
+              );
+          }
+      const dark = (x, y) => free(x, y) && qr.isDark(y, x);
+      const heart = "M2 4 C-3 1 1 -1.8 2 1 Q3 -1 4 .5 Q5 2 2 4Z";
+      const flower =
+        "M1 1 C1 -1 3 -1 3 1 C5 0 5 3 3 3 C4 5 1 5 1 3 C-1 4 -1 1 1 1Z M2 2h.01";
+      const icons = [
+        heart,
+        flower,
+        "M0 1 H4 V4 H0 Z M0 2H4 M2 4V1 C-1 -1 2 -1 2 1 C2 -1 5 -1 2 1",
+        "M0 3 Q0 0 2 0 Q4 0 4 3Z M2 3V4 M1 2h.01 M3 1h.01",
+        "M0 4 V2 L2 0 L4 2 V4 Z M2 4V3",
+        "M0 4 V2 Q0 0 2 0 Q4 0 4 2 V4 L3 3 L2 4 L1 3Z M1 2h.01 M3 2h.01",
+      ];
+      // Fit sketches to the actual bits. Restore a clear sampling area at every center.
+      if (!mode) {
+        const tile = document.createElement("canvas");
+        tile.width = tile.height = 100;
+        const a = tile.getContext("2d", { willReadFrequently: true });
+        a.scale(20, 20);
+        a.translate(0.5, 0.5);
+        a.lineWidth = 0.55;
+        a.lineCap = a.lineJoin = "round";
+        for (let k = 0; k < Math.min(24, Math.floor((n * n) / 120)); k++) {
+          const path = new Path2D(icons[k % icons.length]);
+          a.clearRect(-0.5, -0.5, 5, 5);
+          a.stroke(path);
+          const data = a.getImageData(0, 0, 100, 100).data;
+          let best = 7,
+            pos;
+          for (let y = 0; y <= n - 5; y++)
+            for (let x = 0; x <= n - 5; x++) {
+              let score = rand();
+              for (let i = 0; i < 25 && score < best; i++) {
+                const dx = i % 5,
+                  dy = Math.floor(i / 5);
+                if (!free(x + dx, y + dy)) {
+                  score = 99;
+                  break;
+                }
+                if (
+                  qr.isDark(y + dy, x + dx) !==
+                  data[((dy * 20 + 10) * 100 + dx * 20 + 10) * 4 + 3] > 127
+                )
+                  score++;
+              }
+              if (score < best) {
+                best = score;
+                pos = [x, y];
+              }
+            }
+          if (!pos) continue;
+          const [x, y] = pos;
+          reserve(x, y, 5);
+          c.save();
+          c.translate(x, y);
+          c.stroke(path);
+          for (let j = 0; j < 5; j++)
+            for (let i = 0; i < 5; i++)
+              box(
+                i + 0.17,
+                j + 0.17,
+                0.66,
+                0.31,
+                qr.isDark(y + j, x + i) ? ink : "white",
+              );
+          c.restore();
+        }
+      }
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          if (!dark(x, y)) continue;
+          if (mode === 2) {
+            box(x, y, 1, 0, ink);
+            continue;
+          }
+          let X = x,
+            Y = y,
+            length = 0;
+          c.beginPath();
+          c.moveTo(x, y);
+          while (length < 6) {
+            reserve(X, Y, 1);
+            const choices = [
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+              [0, -1],
+            ].filter(([dx, dy]) => dark(X + dx, Y + dy));
+            if (!choices.length) break;
+            const [dx, dy] = choices[Math.floor(rand() * choices.length)];
+            c.quadraticCurveTo(
+              X + dx * 0.5 + dy * (rand() - 0.5) * 0.47,
+              Y + dy * 0.5 + dx * (rand() - 0.5) * 0.47,
+              (X += dx),
+              (Y += dy),
+            );
+            length++;
+          }
+          if (length) c.stroke();
+          else {
+            c.save();
+            c.translate(x, y);
+            if (mode || rand() < 0.32) box(0.1, 0.1, 0.8, 0.4, ink);
+            else
+              c.fill(
+                new Path2D(
+                  rand() < 0.52
+                    ? "M0 .48 C-1 -.2 -.28 -.68 0 -.28 C.3 -.68 1 -.2 0 .48"
+                    : "M0 -.56 L.16 -.2 L.55 -.16 L.24 .1 L.32 .5 L0 .3 L-.32 .5 L-.24 .1 L-.55 -.16 L-.16 -.2Z",
+                ),
+              );
+            c.restore();
+          }
+        }
+      return n;
+    }
+    const get = (s) => document.querySelector(s);
+    const output = get("canvas"),
+      link = get("input"),
+      save = get("a"),
+      msg = get("#msg"),
+      button = get("button");
+    function verify(canvas, size, url) {
+      const test = document.createElement("canvas");
+      test.width = test.height = size;
+      const ctx = test.getContext("2d");
+      ctx.drawImage(canvas, 0, 0, size, size);
+      return (
+        jsQR(ctx.getImageData(0, 0, size, size).data, size, size, {
+          inversionAttempts: "dontInvert",
+        })?.data === url
+      );
+    }
+    function generate(url, demo = false) {
+      save.hidden = true;
+      if (typeof qrcode !== "function" || typeof jsQR !== "function") {
+        msg.textContent =
+          "Không tải được thư viện QR. Kiểm tra kết nối và tải lại trang.";
+        return;
+      }
+      if (url.length > 450) {
+        msg.textContent =
+          "Link quá dài. Hãy dùng link tối đa 450 byte sau khi chuẩn hóa.";
+        return;
+      }
+      button.disabled = link.disabled = true;
+      msg.textContent = "Đang vẽ và kiểm tra…";
+      setTimeout(() => {
+        try {
+          for (const mode of [0, 0, 1, 2]) {
+            const n = render(output, url, "#1d203c", mode);
+            if (
+              !verify(output, Math.max(280, 4 * (n + 8)), url) ||
+              !verify(output, (n + 8) * 8, url)
+            )
+              continue;
+            msg.textContent = demo
+              ? "Mẫu thử · example.com"
+              : mode === 2
+                ? "QR tiêu chuẩn · Đã kiểm tra"
+                : "✓ Đã kiểm tra mã QR";
+            if (!demo) {
+              save.href = output.toDataURL();
+              save.hidden = false;
+            }
+            return;
+          }
+          throw Error();
+        } catch {
+          output.width = output.width;
+          msg.textContent =
+            "Không xác minh được QR. Thử lại với link ngắn hơn.";
+        } finally {
+          button.disabled = link.disabled = false;
+        }
+      }, 20);
+    }
+    link.oninput = () => {
+      save.hidden = true;
+      msg.textContent = "Bấm Tạo QR để cập nhật ảnh.";
+    };
+    get("form").onsubmit = (e) => {
+      e.preventDefault();
+      let raw = link.value.trim();
+      try {
+        if (!raw || /\s/.test(raw)) throw Error();
+        const url = new URL(
+          /^[a-z][\w+.-]*:/i.test(raw) ? raw : "https://" + raw,
+        );
+        if (
+          !["https:", "http:"].includes(url.protocol) ||
+          url.username ||
+          url.password ||
+          (!url.hostname.includes(".") && url.hostname !== "localhost")
+        )
+          throw Error();
+        generate(url.href);
+      } catch {
+        msg.textContent = "Hãy nhập link HTTP hoặc HTTPS hợp lệ.";
+        save.hidden = true;
+      }
+    };
+    generate("https://example.com/", true);
+  </script>
+</html>
