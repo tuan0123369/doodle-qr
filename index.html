@@ -155,7 +155,8 @@
       />
       <button>Tạo QR ✦</button>
       <small
-        >Bấm tạo lại để đổi nét vẽ. Link được xử lý ngay trên thiết bị.</small
+        >Bấm tạo lại để đổi bố cục và họa tiết. Link được xử lý ngay trên thiết
+        bị.</small
       >
     </form>
     <section>
@@ -175,7 +176,78 @@
     crossorigin="anonymous"
   ></script>
   <script>
-    function render(canvas, url, ink, mode = 0) {
+    function shuffle(values) {
+      for (let i = values.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [values[i], values[j]] = [values[j], values[i]];
+      }
+      return values;
+    }
+    // QR format words for level Q, indexed by mask number.
+    const formats = [
+      0x355f, 0x3068, 0x3f31, 0x3a06, 0x24b4, 0x2183, 0x2eda, 0x2bed,
+    ];
+    function flips(mask, x, y) {
+      const product = x * y;
+      switch (mask) {
+        case 0:
+          return (x + y) % 2 === 0;
+        case 1:
+          return y % 2 === 0;
+        case 2:
+          return x % 3 === 0;
+        case 3:
+          return (x + y) % 3 === 0;
+        case 4:
+          return (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0;
+        case 5:
+          return (product % 2) + (product % 3) === 0;
+        case 6:
+          return ((product % 2) + (product % 3)) % 2 === 0;
+        case 7:
+          return (((x + y) % 2) + (product % 3)) % 2 === 0;
+      }
+    }
+    function remask(qr, n, free, mask) {
+      const bits = Array.from({ length: n }, (_, y) =>
+        Array.from({ length: n }, (_, x) => qr.isDark(y, x)),
+      );
+      const row = (i) => (i < 6 ? i : i < 8 ? i + 1 : n - 15 + i);
+      const col = (i) => (i < 8 ? n - 1 - i : i === 8 ? 7 : 14 - i);
+      let word = 0;
+      for (let i = 0; i < 15; i++) if (bits[row(i)][8]) word |= 1 << i;
+      const old = formats.indexOf(word);
+      if (old < 0) throw Error("Unknown QR format");
+      // Skip finder, alignment, timing, format and version modules.
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          if (
+            !free(x, y) ||
+            x === 6 ||
+            y === 6 ||
+            (x < 9 && y < 9) ||
+            (x >= n - 8 && y < 9) ||
+            (y >= n - 8 && x < 9) ||
+            (n >= 45 && ((x < 6 && y >= n - 11) || (y < 6 && x >= n - 11)))
+          )
+            continue;
+          if (flips(old, x, y) !== flips(mask, x, y)) bits[y][x] = !bits[y][x];
+        }
+      for (let i = 0; i < 15; i++)
+        bits[row(i)][8] = bits[8][col(i)] = Boolean(formats[mask] & (1 << i));
+      return bits;
+    }
+    let previousUrl = "",
+      previousMask = -1,
+      remaining = [];
+    function nextMask() {
+      if (!remaining.length) {
+        do remaining = shuffle([...formats.keys()]);
+        while (remaining.at(-1) === previousMask);
+      }
+      return remaining.pop();
+    }
+    function render(canvas, url, ink, mode, mask) {
       const qr = qrcode(0, "Q");
       qr.addData(url);
       qr.make();
@@ -244,18 +316,26 @@
                 i === 1 ? "white" : ink,
               );
           }
-      const dark = (x, y) => free(x, y) && qr.isDark(y, x);
+      const bits = remask(qr, n, free, mask);
+      const dark = (x, y) => free(x, y) && bits[y][x];
       const heart = "M2 4 C-3 1 1 -1.8 2 1 Q3 -1 4 .5 Q5 2 2 4Z";
       const flower =
         "M1 1 C1 -1 3 -1 3 1 C5 0 5 3 3 3 C4 5 1 5 1 3 C-1 4 -1 1 1 1Z M2 2h.01";
-      const icons = [
+      const icons = shuffle([
+        "M0 4V1 L1 0 L2 1 L3 0 L4 1 V4Z M1 2h.01 M3 2h.01 M1.5 3Q2 3.7 2.5 3",
+        "M0 3 Q-1 2 1 2 Q2 -1 3 2 Q5 2 4 3Z M1 4h.01 M3 4h.01",
+        "M0 1L1 2L2 0L3 2L4 1L3.6 4H.4Z M1 3H3",
+        "M2 0 L2.6 1.4 L4 1.5 L3 2.5 L3.4 4 L2 3 L.6 4 L1 2.5 L0 1.5 L1.4 1.4Z",
+        "M0 2Q2 0 3 2L4 1V3L3 2Q2 4 0 2Z M1 2h.01",
+        "M0 2H4V4H0Z M1 2V1M3 2V1M1 0h.01 M3 0h.01 M0 3Q1 4 2 3T4 3",
+
         heart,
         flower,
         "M0 1 H4 V4 H0 Z M0 2H4 M2 4V1 C-1 -1 2 -1 2 1 C2 -1 5 -1 2 1",
         "M0 3 Q0 0 2 0 Q4 0 4 3Z M2 3V4 M1 2h.01 M3 1h.01",
         "M0 4 V2 L2 0 L4 2 V4 Z M2 4V3",
         "M0 4 V2 Q0 0 2 0 Q4 0 4 2 V4 L3 3 L2 4 L1 3Z M1 2h.01 M3 2h.01",
-      ];
+      ]);
       // Fit sketches to the actual bits. Restore a clear sampling area at every center.
       if (!mode) {
         const tile = document.createElement("canvas");
@@ -267,14 +347,20 @@
         a.lineCap = a.lineJoin = "round";
         for (let k = 0; k < Math.min(24, Math.floor((n * n) / 120)); k++) {
           const path = new Path2D(icons[k % icons.length]);
+          const scale = 0.9 + rand() * 0.15;
           a.clearRect(-0.5, -0.5, 5, 5);
+          a.save();
+          a.translate(2, 2);
+          a.scale(scale, scale);
+          a.translate(-2, -2);
           a.stroke(path);
+          a.restore();
           const data = a.getImageData(0, 0, 100, 100).data;
-          let best = 7,
+          let best = 8,
             pos;
           for (let y = 0; y <= n - 5; y++)
             for (let x = 0; x <= n - 5; x++) {
-              let score = rand();
+              let score = rand() * 2.5;
               for (let i = 0; i < 25 && score < best; i++) {
                 const dx = i % 5,
                   dy = Math.floor(i / 5);
@@ -283,7 +369,7 @@
                   break;
                 }
                 if (
-                  qr.isDark(y + dy, x + dx) !==
+                  bits[y + dy][x + dx] !==
                   data[((dy * 20 + 10) * 100 + dx * 20 + 10) * 4 + 3] > 127
                 )
                   score++;
@@ -298,7 +384,12 @@
           reserve(x, y, 5);
           c.save();
           c.translate(x, y);
+          c.save();
+          c.translate(2, 2);
+          c.scale(scale, scale);
+          c.translate(-2, -2);
           c.stroke(path);
+          c.restore();
           for (let j = 0; j < 5; j++)
             for (let i = 0; i < 5; i++)
               box(
@@ -306,7 +397,7 @@
                 j + 0.17,
                 0.66,
                 0.31,
-                qr.isDark(y + j, x + i) ? ink : "white",
+                bits[y + j][x + i] ? ink : "white",
               );
           c.restore();
         }
@@ -392,19 +483,25 @@
       msg.textContent = "Đang vẽ và kiểm tra…";
       setTimeout(() => {
         try {
+          if (url !== previousUrl) remaining = [];
+          const mask = nextMask();
           for (const mode of [0, 0, 1, 2]) {
-            const n = render(output, url, "#1d203c", mode);
+            const n = render(output, url, "#1d203c", mode, mask);
             if (
               !verify(output, Math.max(280, 4 * (n + 8)), url) ||
               !verify(output, (n + 8) * 8, url)
             )
               continue;
+            previousMask = mask;
+            previousUrl = url;
+            if (demo) remaining = [];
             msg.textContent = demo
               ? "Mẫu thử · example.com"
               : mode === 2
                 ? "QR tiêu chuẩn · Đã kiểm tra"
                 : "✓ Đã kiểm tra mã QR";
             if (!demo) {
+              button.textContent = "Tạo mẫu khác ✦";
               save.href = output.toDataURL();
               save.hidden = false;
             }
@@ -421,6 +518,7 @@
       }, 20);
     }
     link.oninput = () => {
+      button.textContent = "Tạo QR ✦";
       save.hidden = true;
       msg.textContent = "Bấm Tạo QR để cập nhật ảnh.";
     };
